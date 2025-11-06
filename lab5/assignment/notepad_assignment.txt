@@ -1,0 +1,220 @@
+import numpy as np
+import cv2
+import matplotlib.pyplot as plt
+import pandas as pd
+from tabulate import tabulate
+
+
+# -------------------------
+# Load grayscale images
+# -------------------------
+o1 = cv2.imread('bucket.jpg', cv2.IMREAD_GRAYSCALE)
+o2 = cv2.imread('bottle.jpg', cv2.IMREAD_GRAYSCALE)
+o3 = cv2.imread('pen.jpg', cv2.IMREAD_GRAYSCALE)
+o4 = cv2.imread('shoe.jpg', cv2.IMREAD_GRAYSCALE)
+
+# check if loaded
+for name, img in [('bucket.jpg', o1), ('bottle.jpg', o2), ('pen.jpg', o3), ('shoe.jpg', o4)]:
+    if img is None:
+        print(f"❌ ERROR: '{name}' not found.")
+        exit()
+
+# -------------------------
+# Resize original to 512x512
+# -------------------------
+size = (512, 512)
+o1 = cv2.resize(o1, size)
+o2 = cv2.resize(o2, size)
+o3 = cv2.resize(o3, size)
+o4 = cv2.resize(o4, size)
+
+# -------------------------
+# Pad images to 725x725
+# -------------------------
+def pad(img, target_size=725):
+    h, w = img.shape
+    pad_h = (target_size - h) // 2
+    pad_w = (target_size - w) // 2
+    return cv2.copyMakeBorder(img, pad_h, target_size - h - pad_h,
+                              pad_w, target_size - w - pad_w,
+                              borderType=cv2.BORDER_CONSTANT, value=0)
+
+images = {'o1': pad(o1),
+          'o2': pad(o2),
+          'o3': pad(o3),
+          'o4': pad(o4)}
+
+# -------------------------
+# Transform functions
+# -------------------------
+def translate_image(img, tx=50, ty=30):
+    h, w = img.shape
+    M = np.float32([[1, 0, tx], [0, 1, ty]])
+    return cv2.warpAffine(img, M, (w, h), borderValue=0)
+
+def scale_half(img):
+    h, w = img.shape
+    small = cv2.resize(img, (w//2, h//2))
+    canvas = np.zeros_like(img)
+    x0, y0 = (w - w//2)//2, (h - h//2)//2
+    canvas[y0:y0+h//2, x0:x0+w//2] = small
+    return canvas
+
+def mirror_image(img):
+    return cv2.flip(img, 1)
+
+def rotate_image(img, angle):
+    h, w = img.shape
+    M = cv2.getRotationMatrix2D((w//2, h//2), angle, 1)
+    return cv2.warpAffine(img, M, (w, h), borderValue=0)
+    
+def hu_feature(img, k=4):
+    m = cv2.moments(img.astype(np.float64))
+    hu = cv2.HuMoments(m).flatten()
+    return hu[:k]  # first 4
+
+def chi2_distance(a, b):
+    return 0.5 * np.sum(((a - b) ** 2) / (a + b + 0.0000001))
+
+variant_names = ['Original', 'Translated', 'Scaled Half', 'Mirror', 'Rot 45', 'Rot 90']
+transforms = [
+    lambda x: x,
+    lambda x: translate_image(x),
+    lambda x: scale_half(x),
+    lambda x: mirror_image(x),
+    lambda x: rotate_image(x, 45),
+    lambda x: rotate_image(x, 90)
+]
+    
+def plot_images(images):
+    for name, img in images.items():
+        variants = [func(img) for func in transforms]
+    
+        plt.figure(figsize=(12, 6))
+        plt.suptitle(f"Variants of {name} 512x512", fontsize=14)
+        for i, v_img in enumerate(variants):
+            plt.subplot(2, 3, i+1)
+            plt.imshow(v_img, cmap='gray')
+            plt.title(variant_names[i])
+            plt.axis('off')
+        plt.tight_layout()
+        plt.show()
+
+
+plot_images(images)
+
+
+features = {}  # features[image_name][variant] = 4-dim Hu
+for name, img in images.items():
+    feats = []
+    for func in transforms:
+        transformed = func(img)
+        feats.append(hu_feature(transformed))
+    features[name] = np.array(feats)
+
+# Create a matrix of first 4 Hu moments of the original variant (index 0)
+def get_hu_matrix(obj):
+    hu_matrix = np.column_stack([features[obj][0],
+                             features[obj][1],
+                             features[obj][2],
+                             features[obj][3],
+                             features[obj][4],
+                             features[obj][5]])
+    return hu_matrix
+
+hu_matrix = get_hu_matrix('o1')
+# Column headers = images
+col_headers = ['Original', 'Translated', 'Scaled Half', 'Mirror', 'Rotation 45', 'Rotation 90']
+# Row headers = Hu moments
+row_headers = [f'Moment {i+1}' for i in range(4)]
+# Display table
+print('Object 1: bucket')
+print(tabulate(hu_matrix, headers=col_headers, showindex=row_headers, tablefmt='grid'))
+
+
+
+
+hu_matrix = get_hu_matrix('o2')
+
+# Column headers = images
+col_headers = ['Original', 'Translated', 'Scaled Half', 'Mirror', 'Rotation 45', 'Rotation 90']
+# Row headers = Hu moments
+row_headers = [f'Moment {i+1}' for i in range(4)]
+# Display table
+print('Object 2: bottle')
+print(tabulate(hu_matrix, headers=col_headers, showindex=row_headers, tablefmt='grid'))
+
+
+
+hu_matrix = get_hu_matrix('o3')
+# Column headers = images
+col_headers = ['Original', 'Translated', 'Scaled Half', 'Mirror', 'Rotation 45', 'Rotation 90']
+# Row headers = Hu moments
+row_headers = [f'Moment {i+1}' for i in range(4)]
+# Display table
+
+print('Object 3: pen')
+print(tabulate(hu_matrix, headers=col_headers, showindex=row_headers, tablefmt='grid'))
+
+
+
+hu_matrix = get_hu_matrix('o4')
+# Column headers = images
+col_headers = ['Original', 'Translated', 'Scaled Half', 'Mirror', 'Rotation 45', 'Rotation 90']
+# Row headers = Hu moments
+row_headers = [f'Moment {i+1}' for i in range(4)]
+# Display table
+print('Object 4: shoe')
+print(tabulate(hu_matrix, headers=col_headers, showindex=row_headers, tablefmt='grid'))
+
+
+
+query_1 = rotate_image(images['o1'],60)
+query_2 = translate_image(images['o3'],20,60)
+query_3 = scale_half(images['o2'])
+
+# --- Queries Hu moments ---
+h1 = hu_feature(query_1)
+h2 = hu_feature(query_2)
+h3 = hu_feature(query_3)
+
+queries = [h1, h2, h3]
+query_names = ['Query 1', 'Query 2', 'Query 3']
+
+# --- Original images Hu moments (columns) ---
+# hu_all_original_images: shape (4 moments, 4 images)
+col_headers = ['bucket', 'bottle', 'pen', 'shoe']
+
+# --- Compute Chi-squared distances ---
+distances_matrix = []
+for hq in queries:
+    distances = [chi2_distance(hq, hu_all_original_images[:,i]) for i in range(4)]
+    distances_matrix.append(distances)
+
+distances_matrix = np.array(distances_matrix)
+
+# --- Display table ---
+print('Chi-squared distances of queries with original images:')
+print(tabulate(distances_matrix, headers=col_headers, showindex=query_names, tablefmt='grid'))
+
+
+
+m1 = np.argmin(distances_matrix[0])
+m2 = np.argmin(distances_matrix[1])
+m3 = np.argmin(distances_matrix[2])
+result = (m1,m2,m3)
+
+
+
+i = 1
+for m in result:
+    if(m == 0):
+        print("Query"+str(i)+": Matched with: bucket")
+    elif(m == 1):
+        print("Query"+str(i)+": Matched with: bottle")
+    elif(m == 2):
+        print("Query"+str(i)+": Matched with: pen")
+    elif(m == 3):
+        print("Query"+str(i)+": Matched with: shoe")
+    i+=1;
+

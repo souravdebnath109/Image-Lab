@@ -1,0 +1,18 @@
+uk_list = [5,12]
+vk_list = [5,0]
+D0 = 5  
+n = 2    
+
+
+for k in range(len(uk_list)):
+    uk = uk_list[k]
+    vk = vk_list[k]
+    for u in range(M):
+        for v in range(N):
+
+            Dk=np.sqrt((u-N/2-uk)**2 + (v-M/2-vk)**2)
+            D_k=np.sqrt(((u-N/2+uk))**2 + (v -M/2+M/2)**2)
+        
+            Hk = 1 / (1 + (D0 / Dk)**(2 * n))
+            H_k = 1 / (1 + (D0 / D_k)**(2 * n))
+            H[u, v] = H[u, v] * Hk * H_k
